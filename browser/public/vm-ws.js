@@ -70,7 +70,7 @@
 			if (!m) return { port: docPort, path: u.pathname + u.search }; // root-relative: this document's port
 			return m[1] === vmId ? { port: Number(m[2]), path: (m[3] ?? "/") + u.search } : null;
 		}
-		if (LOCAL.has(u.hostname)) return { port: Number(u.port) || (u.protocol === "wss:" ? 443 : 80), path: u.pathname + u.search };
+		if (LOCAL.has(u.hostname) || u.hostname === location.hostname) return { port: Number(u.port) || (u.protocol === "wss:" ? 443 : 80), path: u.pathname + u.search };
 		return null;
 	}
 
