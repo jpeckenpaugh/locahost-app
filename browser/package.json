@@ -3,11 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "fetch-distro": "node fetch-distro.mjs",
     "build:relay": "esbuild relay/index.ts --bundle --format=esm --outfile=public/wsrelay.js",
     "refresh-app": "./refresh-app.sh",
-    "prepare-disk": "node prep.mjs",
-    "start": "node server.mjs"
+    "build:image": "./build-image.sh",
+    "start": "node server.mjs",
+    "deploy": "./deploy.sh"
   },
   "dependencies": {
     "unkernel": "0.3.0-261211-8c60aa6"

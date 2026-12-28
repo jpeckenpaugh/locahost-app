@@ -249,13 +249,13 @@ async function main() {
     navigator.locks?.request(`kw-vm-${vmId}`, () => new Promise(() => {})).catch(() => {});
     finishStep('support');
 
-    startStep('kernel', 'Loading kernel…');
-    const { version: diskVersion } = await fetch('/distros/manifest.json', { cache: 'no-store' }).then(r => r.json());
-    const dataImage = new URL('/distros/lokarta-data.img?v=' + encodeURIComponent(diskVersion), location.href).href;
+    startStep('kernel', 'Loading Linux kernel and Lokarta image…');
+    const { distro: distroName } = await fetch('/distros/manifest.json', { cache: 'no-store' }).then(r => r.json());
+    const distroUrl = new URL('/distros/' + distroName, location.href).href;
     vm = await createKernel({
         worker: false,
-        distro: '/distros/alpine.erofs',
-        disks: [{ kind: 'http', url: dataImage, persist: 'lokarta-saves-v1' }],
+        distro: distroUrl,
+        disks: [{ kind: 'data', template: 'bundled', name: 'lokarta-data', version: 'v1' }],
         memoryMiB: 1536,
         onProgress: (p) => {
             if (p.stage === 'download') {

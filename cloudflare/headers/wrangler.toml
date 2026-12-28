@@ -1,0 +1,10 @@
+name = "lokarta-headers"
+main = "src/index.ts"
+compatibility_date = "2026-12-21"
+
+# Runs in front of GitHub Pages for locahost.app: adds the cross-origin
+# isolation headers needed by the in-browser unkernel build, and keeps the
+# distro image's Range requests / cache validators coherent on this zone.
+routes = [
+  { pattern = "locahost.app/*", zone_name = "locahost.app" }
+]
