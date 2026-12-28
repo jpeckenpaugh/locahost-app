@@ -46,14 +46,19 @@ Re-run `refresh-app` and `build:image` after changing game code or the cast
 ## Deploy to https://locahost.app/
 
 `./deploy.sh` copies the static build (page, relay, unkernel SDK, distro
-image) into the repository root. GitHub Pages serves it with `.nojekyll`.
-The Cloudflare Worker in `../cloudflare/headers` sits in front of Pages to
-add the COOP/COEP headers (cross-origin isolation) and keep the distro
-image's Range/ETag handling correct:
+image, manifest) into the repository root; commit and push those changes so
+GitHub Pages serves the updated site with `.nojekyll`. The Cloudflare Worker
+in `../cloudflare/headers` sits in front of Pages on `locahost.app/*` to add
+the COOP/COEP headers (cross-origin isolation) and keep the distro image's
+Range/ETag handling and mutable entry files correct. Deploy the Worker after
+changing it:
 
 ```sh
 cd ../cloudflare/headers && npx wrangler deploy
 ```
+
+The published files at the repository root are generated; edit
+`browser/public/` and run `npm run deploy` rather than editing the root copies.
 
 ## Notes / limits
 

@@ -1,10 +1,30 @@
 # Lokarta
 
 Lokarta is a derived browser MMORPG built on the upstream Jetyum engine. This
-repository holds the local ARM64 demo stack, Docker packaging, artwork and
-docs. Hosted at locahost.app.
+repository holds the in-browser build hosted at <https://locahost.app/>, the
+local ARM64 Docker demo, artwork and docs.
 
-## Local ARM64 demo
+## In-browser build (locahost.app)
+
+Open <https://locahost.app/>. A Linux VM compiled to WebAssembly
+([unkernel](https://unkernel.dev/)) boots inside the browser tab, starts the
+Node game server in the guest and shows the client in the same page. The
+loading screen reports real progress while the kernel, virtual machine and
+server start.
+
+- No server or Docker is needed at play time; the distro image is a 42 MB
+  compressed EROFS built from Alpine 3.24 + Node 24 + the game.
+- Character saves persist in the browser's IndexedDB data disk
+  (`kwdisk:lokarta-data-v1`); clear site data to reset the local world.
+- The single-view party bar (Add player, perspective switching, leader
+  promotion, Regroup) works here too.
+- Source, build steps and local testing (`http://localhost:8090/`) are in
+  [`browser/README.md`](browser/README.md).
+- GitHub Pages serves the generated static files from the repository root
+  (`.nojekyll`); `cloudflare/headers` is the Worker that adds COOP/COEP
+  headers and fixes distro Range/ETag handling on locahost.app.
+
+## Local ARM64 Docker demo
 
 Keep the Jetyum checkout at `../jetyum`. From this directory run
 `docker compose up -d --build` and open [Lokarta](http://localhost:8000/jetyum/).
@@ -48,7 +68,8 @@ Logging out affects only that pane. Reloading the whole page closes both session
 
 ## Single-view party
 
-Open [the main client](http://localhost:8001/jetyum/) directly. The first
+Open [the main client](http://localhost:8001/jetyum/) directly (or use the
+hosted in-browser build at <https://locahost.app/>). The first
 character leads. Use **Add player** to bring up to four available companions
 into the same world. They join the party with Follow and Intuition enabled.
 Only the selected character receives a full map stream.
