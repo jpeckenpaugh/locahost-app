@@ -1,10 +1,13 @@
-# locahost-app
-locahost.app
+# Lokarta
+
+Lokarta is a derived browser MMORPG built on the upstream Jetyum engine. This
+repository holds the local ARM64 demo stack, Docker packaging, artwork and
+docs. Hosted at locahost.app.
 
 ## Local ARM64 demo
 
 Keep the Jetyum checkout at `../jetyum`. From this directory run
-`docker compose up -d --build` and open [Jetyum](http://localhost:8000/jetyum/).
+`docker compose up -d --build` and open [Lokarta](http://localhost:8000/jetyum/).
 The web client uses port 8000 and the game WebSocket uses 8081, both
 published on IPv4 loopback.
 
