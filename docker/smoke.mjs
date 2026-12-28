@@ -49,8 +49,8 @@ try {
         console.log(name, stats[3]);
     }
     assert.equal((await roster()).filter(p => p[3]).length, 10);
-    await request([CLIENT.SELECT_PLAYER, 'God'], SERVER.LOGIN_ERROR);
-    await request([CLIENT.CREATE_PLAYER, 'God', 'Knight', 'male'], SERVER.LOGIN_ERROR);
+    await request([CLIENT.SELECT_PLAYER, 'Dev'], SERVER.LOGIN_ERROR);
+    await request([CLIENT.CREATE_PLAYER, 'Dev', 'Knight', 'male'], SERVER.LOGIN_ERROR);
     const existing = players.some(p => p[0] === 'Tester');
     await request(existing ? [CLIENT.SELECT_PLAYER, 'Tester'] :
         [CLIENT.CREATE_PLAYER, 'Tester', 'Druid', 'female'], SERVER.PLAYER_STATS);

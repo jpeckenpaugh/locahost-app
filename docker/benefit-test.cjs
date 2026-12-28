@@ -4,7 +4,7 @@ const engine = createEngine({rootDir:process.cwd(),configFile:'local.js',logLeve
 const words = [];
 const session = engine.createSession(m=>{if(m[4]==='incantation') words.push(m);});
 try {
-    session.login({local:true,character:'God'});
+    session.login({local:true,character:'Dev'});
     const p=session.player, w=engine.world;
     const origin=p.position;
     const z = origin.z;
@@ -22,7 +22,7 @@ try {
     assert.ok(lane);
     w.teleportCreature(p,lane[0]);
     const helper=engine.createSession(()=>{});
-    helper.login({local:true,character:'Druid'});
+    helper.login({local:true,character:'Dru'});
     const d=helper.player;
     assert.ok(w.partyInvite(p,d).ok && w.partyJoin(d,p).ok);
     let now=w.now();

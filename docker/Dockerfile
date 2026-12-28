@@ -29,9 +29,9 @@ COPY --from=jetyum data/scripts ./data/scripts
 COPY --from=jetyum data/arte-hd ./data/arte-hd
 COPY --from=jetyum data/world/continente.map.json ./data/world/
 COPY --from=jetyum config.js ./
-COPY local.js cast.js seed.js ./
+COPY local.js cast.js seed.js start.js ./
 RUN mkdir saves && chown node:node saves
 USER node
 RUN node seed.js
 EXPOSE 8000 8081
-CMD ["node","engine/serve.js","--config","local.js"]
+CMD ["node","start.js"]

@@ -1,0 +1,18 @@
+{
+  "name": "lokarta-browser",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fetch-distro": "node fetch-distro.mjs",
+    "build:relay": "esbuild relay/index.ts --bundle --format=esm --outfile=public/wsrelay.js",
+    "refresh-app": "./refresh-app.sh",
+    "prepare-disk": "node prep.mjs",
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "unkernel": "0.3.0-261211-8c60aa6"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

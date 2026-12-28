@@ -27,7 +27,7 @@ try {
         if (divine) {
             assert.equal(spells.length,registry.spells.size);
             const gear = registry.entities.player(p.id).getEquipment();
-            for (const [slot,id] of Object.entries({head:2478, body:2479, feet:2480, hand:character==='God'?12628:2481})) {
+            for (const [slot,id] of Object.entries({head:2478, body:2479, feet:2480, hand:character==='Dev'?12628:2481})) {
                 assert.equal(gear[slot]?.typeId,id,character+' '+slot);
             }
             const before = p.mana;

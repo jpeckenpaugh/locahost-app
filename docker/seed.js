@@ -4,8 +4,33 @@ const { experienceForLevel } = require('./engine/world/experience');
 
 const engine = createEngine({ rootDir: __dirname, configFile: 'local.js' });
 const repo = engine.repository;
+const LEGACY_NAMES = [
+    ['Knight', 'Nick'], ['Knight F', 'Kaia'],
+    ['Paladin', 'Polo'], ['Paladin F', 'Pala'],
+    ['Sorcerer', 'Soro'], ['Sorcerer F', 'Sara'],
+    ['Druid', 'Dru'], ['Druid F', 'Ruki'],
+    ['God', 'Dev'], ['Goddess', 'Devi']
+];
+function migrateLegacyNames() {
+    const db = repo.database.db;
+    const accountName = name => name.toLowerCase().replace(' ', '_');
+    for (const [oldName, newName] of LEGACY_NAMES) {
+        const oldPlayer = db.prepare('SELECT id, account_id FROM players WHERE name = ? COLLATE NOCASE').get(oldName);
+        const newPlayer = db.prepare('SELECT id FROM players WHERE name = ? COLLATE NOCASE').get(newName);
+        if (!oldPlayer || newPlayer) continue;
+        const oldAccount = db.prepare('SELECT id, name FROM accounts WHERE id = ?').get(oldPlayer.account_id);
+        if (oldAccount && oldAccount.name.toLowerCase() === accountName(oldName) &&
+            !db.prepare('SELECT id FROM accounts WHERE name = ? COLLATE NOCASE').get(accountName(newName))) {
+            db.prepare('UPDATE accounts SET name = ? WHERE id = ?').run(accountName(newName), oldAccount.id);
+        }
+        db.prepare('UPDATE players SET name = ? WHERE id = ?').run(newName, oldPlayer.id);
+        console.log('Renamed cast character ' + oldName + ' -> ' + newName);
+    }
+}
 try {
+    migrateLegacyNames();
     for (const {character, vocation, sex, look, divine} of require('./cast')) {
+        if (repo.database.db.prepare('SELECT id FROM players WHERE name = ? COLLATE NOCASE').get(character)) continue;
         const credentials = {
             account: character.toLowerCase().replace(' ', '_'), password: 'demo1234',
             character, vocation, sex

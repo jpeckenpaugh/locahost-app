@@ -12,14 +12,16 @@ The web client uses port 8000 and the game WebSocket uses 8081, both
 published on IPv4 loopback.
 
 Select a character to play without a password. Anyone with local access
-can select God or Goddess, so keep the ports private. Each base vocation
-has two level 1 starters. The female character has an F suffix.
-God (Sorcerer) and Goddess (Druid) have admin rights, level 50, magic level 40
+can select Dev or Devi, so keep the ports private. Each base vocation has a
+male/female level 1 starter pair: Nick/Kaia (Knight), Polo/Pala (Paladin),
+Soro/Sara (Sorcerer) and Dru/Ruki (Druid).
+Dev (Sorcerer) and Devi (Druid) have admin rights, level 50, magic level 40
 and skills at 85. Group 6 ignores spell vocation limits in this build.
-God starts with the Duskstar Sceptre and Goddess with the Divine Elderheart Rod. Both wear Divine Armor, Crown and Shoes.
+Dev starts with the Duskstar Sceptre and Devi with the Divine Elderheart Rod. Both wear Divine Armor, Crown and Shoes.
 
 The artwork stage imports all ten sheets from `docs/art/sprint-b/sheets`.
 The roster uses the `divine_saves` volume. Previous `cast_saves` and `saves` volumes remain separate.
+Existing volumes migrate the old cast names to the new ones on startup.
 
 For the separate updated world on port 8001, use this command from this directory.
 

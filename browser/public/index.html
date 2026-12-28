@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lokarta — in-browser demo</title>
+<link rel="icon" href="data:,">
+<style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body { display: flex; flex-direction: column; background: #0b1119; color: #e7edf3; font: 14px/1.5 system-ui, sans-serif; }
+    header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: #111b26; border-bottom: 1px solid #23303d; }
+    header h1 { margin: 0; font-size: 15px; letter-spacing: .12em; text-transform: uppercase; }
+    #status { flex: 1; color: #9fb3c8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #status.error { color: #ff8a8a; }
+    button, a.button { background: #1d2c3b; color: #e7edf3; border: 1px solid #33475b; border-radius: 6px; padding: 6px 12px; font: inherit; text-decoration: none; cursor: pointer; }
+    button:disabled, a.button.disabled { opacity: .4; pointer-events: none; }
+    main { flex: 1; position: relative; min-height: 0; background: #080d13; display: grid; place-items: center; }
+    iframe { width: 100%; height: 100%; border: 0; background: #000; }
+    #placeholder { text-align: center; color: #8ba0b5; padding: 24px; max-width: 640px; }
+    #log { white-space: pre-wrap; font: 12px/1.4 ui-monospace, monospace; color: #7f95aa; max-height: 160px; overflow: auto; padding: 8px 16px; background: #0d151e; border-top: 1px solid #23303d; display: none; }
+</style>
+</head>
+<body>
+<header>
+    <h1>Lokarta · in-browser</h1>
+    <span id="status">starting…</span>
+    <button id="show-log" type="button">Log</button>
+    <a id="open-tab" class="button disabled" target="_blank" rel="noopener">Open in tab</a>
+</header>
+<main>
+    <div id="placeholder">
+        <p>Booting a Linux VM in your browser to run the Lokarta server…</p>
+        <p>First boot downloads the sparse game disk and starts Node inside the guest.</p>
+    </div>
+    <iframe id="game" title="Lokarta" hidden></iframe>
+</main>
+<pre id="log"></pre>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

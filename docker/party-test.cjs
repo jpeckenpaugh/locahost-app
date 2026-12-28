@@ -8,13 +8,13 @@ const first = engine.createSession(m => out.push(m));
 const party = new LocalParty(engine, first, out);
 const cmd = (action, name) => party.handle([CLIENT.LOCAL_PARTY, action, name]);
 try {
-    party.handle([CLIENT.SELECT_PLAYER, 'Knight']);
+    party.handle([CLIENT.SELECT_PLAYER, 'Nick']);
     cmd('start');
     out.length = 0;
-    cmd('add', 'Sorcerer');
-    cmd('add', 'Druid');
-    cmd('add', 'Sorcerer');
-    cmd('add', 'Paladin');
+    cmd('add', 'Soro');
+    cmd('add', 'Dru');
+    cmd('add', 'Soro');
+    cmd('add', 'Polo');
     assert.equal(party.members.length, 4);
     function checkBroadcast() {
         out.length = 0;
@@ -53,14 +53,14 @@ try {
     s.player.nextStepAt = 0;
     s.update();
     assert.equal(distance(), 2, 'no idle oscillation');
-    cmd('view', 'Sorcerer');
+    cmd('view', 'Soro');
     assert.equal(party.active, s);
     assert.equal(party.leader, k);
-    assert.equal(out.find(m=>m[0]===SERVER.LOGIN_OK)[2], 'Sorcerer');
+    assert.equal(out.find(m=>m[0]===SERVER.LOGIN_OK)[2], 'Soro');
     assert.ok(out.some(m=>m[0]===SERVER.TILE_ADD));
     assert.equal(s.view.states.size, 1);
     checkBroadcast();
-    cmd('lead', 'Druid');
+    cmd('lead', 'Dru');
     assert.equal(party.active, d);
     assert.equal(engine.world.partyOf(k.player).leader, d.player);
     assert.equal(k.player.followTargetId, d.playerId);
@@ -101,7 +101,7 @@ try {
     k._ataqueAutomatico();
     assert.equal(k.player.target, null, 'does not chase beyond party radius');
     k.player.inFightUntil = 0;
-    cmd('dismiss', 'Knight');
+    cmd('dismiss', 'Nick');
     assert.equal(engine.sessions.size, 3);
     party.handle([CLIENT.LOGOUT]);
     assert.equal(engine.sessions.size, 0);

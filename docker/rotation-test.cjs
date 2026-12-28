@@ -4,7 +4,7 @@ const engine = createEngine({rootDir:process.cwd(),configFile:'local.js',logLeve
 const words = [];
 const session = engine.createSession(m=>{if(m[4]==='incantation') words.push(m);});
 try {
-    session.login({local:true,character:'God'});
+    session.login({local:true,character:'Dev'});
     const p=session.player, w=engine.world;
     const origin=p.position;
     const z = origin.z;
@@ -91,7 +91,7 @@ try {
     assert.ok(p.health>hp);
     assert.equal(words.at(-1)[3],'exura vita');
     session.close();
-    for (const [name,id] of [['Druid',21004],['Knight',undefined],['Paladin',undefined]]) {
+    for (const [name,id] of [['Dru',21004],['Nick',undefined],['Polo',undefined]]) {
         const other=engine.createSession(()=>{});
         other.login({local:true,character:name});
         const mage=other.player;
