@@ -48,7 +48,9 @@ const DROP = new Set(["connection", "keep-alive", "transfer-encoding", "upgrade"
 	"cross-origin-embedder-policy", "cross-origin-resource-policy", "cross-origin-opener-policy"]);
 const NULL_BODY = new Set([101, 103, 204, 205, 304]);
 /** The WebSocket shim (public/vm-ws.js): always from the network, never relayed. */
-const SHIM = "/vm-ws.js";
+const SHIM_PATH = "/vm-ws.js";
+/** Versioned URL so CDN caches pick up shim updates. */
+const SHIM = SHIM_PATH + "?v=2";
 /** How far into a document the doctype is looked for before the shim goes at the start. */
 const SNIFF_BYTES = 1024;
 
@@ -79,7 +81,7 @@ self.addEventListener("fetch", (event) => {
 	if (!m) {
 		// A preview document's root-relative request: to its guest port. Its
 		// clientId is that document (or a worker it started); a navigation has none.
-		if (!LEGACY && event.clientId && url.pathname !== SHIM && event.request.mode !== "navigate") event.respondWith(fromPreview(event, url));
+		if (!LEGACY && event.clientId && url.pathname !== SHIM_PATH && event.request.mode !== "navigate") event.respondWith(fromPreview(event, url));
 		return; // otherwise not a preview URL: the network, as if there were no worker
 	}
 	// /vm/<id>/<port> without the slash: relative URLs in the page need it.
