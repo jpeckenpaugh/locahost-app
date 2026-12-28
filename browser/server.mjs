@@ -105,6 +105,14 @@ const server = http.createServer((req, res) => {
     if (pathname === '/vm-sw.js') {
         res.setHeader('Service-Worker-Allowed', '/');
     }
+    if (pathname === '/distros/manifest.json') {
+        fs.stat(path.join(here, 'distros/lokarta-data.img'), (err, stat) => {
+            if (err) { res.writeHead(404); res.end('not found'); return; }
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+            res.end(JSON.stringify({ version: `${Math.round(stat.mtimeMs)}-${stat.size}` }));
+        });
+        return;
+    }
     if (pathname.startsWith('/vm/')) {
         res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
         res.end('<!doctype html><meta charset="utf-8"><title>Lokarta preview</title>' +

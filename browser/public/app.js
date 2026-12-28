@@ -204,7 +204,8 @@ async function main() {
 
     status('booting Linux kernel…');
     const progressStages = new Map();
-    const dataImage = new URL('/distros/lokarta-data.img', location.href).href;
+    const { version: diskVersion } = await fetch('/distros/manifest.json', { cache: 'no-store' }).then(r => r.json());
+    const dataImage = new URL('/distros/lokarta-data.img?v=' + encodeURIComponent(diskVersion), location.href).href;
     vm = await createKernel({
         worker: false,
         distro: '/distros/alpine.erofs',
@@ -244,7 +245,7 @@ async function main() {
     status('ready');
     placeholder.hidden = true;
     iframe.hidden = false;
-    const url = `/vm/${vmId}/8000/jetyum/`;
+    const url = `/vm/${vmId}/8000/jetyum/?party=1`;
     iframe.src = url;
     openTab.href = url;
     openTab.classList.remove('disabled');
