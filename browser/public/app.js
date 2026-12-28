@@ -212,16 +212,19 @@ async function openWs(d) {
 // ---- boot -------------------------------------------------------------------
 async function registerRelay() {
     const reg = await navigator.serviceWorker.register('/vm-sw.js', { scope: '/vm/', updateViaCache: 'none' });
-    if (!reg.active) {
-        const worker = reg.installing ?? reg.waiting;
+    await reg.update().catch(() => {});
+    const installing = reg.installing ?? reg.waiting;
+    if (installing) {
         await new Promise((resolve, reject) => {
             const check = () => {
-                if (worker.state === 'activated') resolve();
-                else if (worker.state === 'redundant') reject(new Error('service worker failed to install'));
+                if (installing.state === 'activated') resolve();
+                else if (installing.state === 'redundant') reject(new Error('service worker failed to install'));
             };
-            worker.addEventListener('statechange', check);
+            installing.addEventListener('statechange', check);
             check();
         });
+    } else if (!reg.active) {
+        throw new Error('service worker did not activate');
     }
     navigator.serviceWorker.addEventListener('message', (e) => {
         const d = e.data;
