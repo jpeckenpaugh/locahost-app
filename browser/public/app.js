@@ -4,27 +4,68 @@
 import { createKernel, checkSupport, fetchOver } from '/vendor/unkernel/web.mjs';
 import { websocketOver } from '/wsrelay.js';
 
-const statusEl = document.getElementById('status');
-const logEl = document.getElementById('log');
-const placeholder = document.getElementById('placeholder');
 const iframe = document.getElementById('game');
-const openTab = document.getElementById('open-tab');
+const loading = document.getElementById('loading');
+const barFill = document.getElementById('bar-fill');
+const detailEl = document.getElementById('detail');
+const percentEl = document.getElementById('percent');
+const errorBox = document.getElementById('error-box');
+const errorDetail = document.getElementById('error-detail');
+document.getElementById('retry').onclick = () => location.reload();
 
-function log(message) {
-    logEl.textContent += message + '\n';
-    logEl.scrollTop = logEl.scrollHeight;
-}
-function status(message, error = false) {
-    statusEl.textContent = message;
-    statusEl.classList.toggle('error', error);
-    log(message);
-}
-document.getElementById('show-log').onclick = () => {
-    logEl.style.display = logEl.style.display === 'block' ? 'none' : 'block';
-};
+// ---- loading progress UI ----------------------------------------------------
+const BOUNDS = { support: [0, 5], kernel: [5, 45], vm: [45, 65], server: [65, 96], client: [96, 100] };
+const stepEls = Object.fromEntries([...document.querySelectorAll('#steps li')].map(li => [li.dataset.step, li]));
+let target = 0;
+let shown = 0;
+let activeStep = null;
+let bootLog = [];
 
-const vmId = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join('');
-let vm = null;
+function paintProgress() {
+    barFill.style.width = shown.toFixed(1) + '%';
+    percentEl.textContent = Math.floor(shown) + '%';
+}
+setInterval(() => {
+    if (shown >= target) return;
+    shown = Math.min(target, shown + Math.max(0.25, (target - shown) * 0.10));
+    paintProgress();
+}, 80);
+
+function detail(text) {
+    detailEl.textContent = text;
+}
+function setTarget(value) {
+    target = Math.max(target, Math.min(100, value));
+}
+function startStep(id, text) {
+    activeStep = id;
+    for (const [key, el] of Object.entries(stepEls)) {
+        if (key === id) { el.classList.remove('done', 'error'); el.classList.add('active'); }
+        else if (['support', 'kernel', 'vm', 'server', 'client'].indexOf(key) < ['support', 'kernel', 'vm', 'server', 'client'].indexOf(id)) el.classList.add('done');
+    }
+    setTarget(BOUNDS[id][0]);
+    if (text) detail(text);
+}
+function finishStep(id) {
+    if (stepEls[id]) {
+        stepEls[id].classList.remove('active', 'error');
+        if (!stepEls[id].classList.contains('error')) stepEls[id].classList.add('done');
+    }
+    setTarget(BOUNDS[id][1]);
+}
+function failStep(id, message, details) {
+    const el = stepEls[id || activeStep];
+    if (el) { el.classList.remove('active', 'done'); el.classList.add('error'); }
+    detail(message);
+    errorDetail.textContent = details || message;
+    errorBox.classList.add('visible');
+    loading.classList.remove('done');
+    loading.style.display = '';
+}
+function note(line) {
+    bootLog.push(line);
+    if (bootLog.length > 200) bootLog.shift();
+}
 
 // ---- HTTP relay (page side of /vm-sw.js's fetch protocol) -------------------
 const SKIP = new Set(['host', 'connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'content-length', 'accept-encoding']);
@@ -133,7 +174,8 @@ async function openWs(d) {
     socks.set(id, s);
     post({ t: 'ws-accept', id });
     navigator.locks?.request(`kw-ws-${id}`, () => drop(s)).catch(() => {});
-    const guest = `http://localhost:${d.port}`;
+    // Jetyum's local player mode verifies the browser Origin against its web port
+    // (8000), while the game socket itself runs on 8081.
     const webOrigin = `http://localhost:${d.port === 8081 ? 8000 : d.port}`;
     let ws;
     try {
@@ -191,19 +233,23 @@ async function registerRelay() {
     navigator.serviceWorker.startMessages();
 }
 
+let vm = null;
+const vmId = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join('');
+
 async function main() {
+    startStep('support', 'Checking WebAssembly and JSPI support…');
     const support = await checkSupport();
     if (!support.ok) {
-        status('Browser unsupported: ' + support.problems.join('; '), true);
+        failStep('support', 'This browser cannot run the in-browser VM.', support.problems.join('\n'));
         return;
     }
     await registerRelay();
     chan = new BroadcastChannel(`kw-vm-${vmId}`);
     chan.onmessage = (e) => onDocWs(e.data);
     navigator.locks?.request(`kw-vm-${vmId}`, () => new Promise(() => {})).catch(() => {});
+    finishStep('support');
 
-    status('booting Linux kernel…');
-    const progressStages = new Map();
+    startStep('kernel', 'Loading kernel…');
     const { version: diskVersion } = await fetch('/distros/manifest.json', { cache: 'no-store' }).then(r => r.json());
     const dataImage = new URL('/distros/lokarta-data.img?v=' + encodeURIComponent(diskVersion), location.href).href;
     vm = await createKernel({
@@ -212,48 +258,101 @@ async function main() {
         disks: [{ kind: 'http', url: dataImage, persist: 'lokarta-saves-v1' }],
         memoryMiB: 1536,
         onProgress: (p) => {
-            if (progressStages.get(p.stage) !== p.loaded) {
-                progressStages.set(p.stage, p.loaded);
-                if (p.stage === 'kernel') status(`loading kernel${p.loaded ? '…' : '…'}`);
+            if (p.stage === 'download') {
+                const mb = (p.loaded / 1048576).toFixed(1);
+                const total = p.total ? ' / ' + (p.total / 1048576).toFixed(1) + ' MB' : ' MB';
+                detail(`Downloading Linux kernel — ${mb}${total}`);
+                setTarget(p.total ? 5 + 30 * (p.loaded / p.total) : 20);
+            } else if (p.stage === 'compile') {
+                detail('Compiling Linux kernel to WebAssembly…');
+                setTarget(38);
+            } else if (p.stage === 'compiled') {
+                detail(`Kernel compiled in ${Math.max(1, Math.round(p.ms || 0))} ms`);
+                setTarget(42);
+            } else if (p.stage === 'memory' || p.stage === 'instantiate') {
+                detail('Allocating guest memory…');
+                setTarget(45);
+            } else if (p.stage === 'start') {
+                detail('Booting Linux…');
+                setTarget(50);
             }
         }
     });
     window.__lokarta = { vm, vmId };
-    log('kernel booted');
-    status('starting Lokarta server in the guest…');
-    const started = await vm.exec('sh', ['-c', 'cd /home/user/lokarta && nohup node engine/serve.js --config local.js > /tmp/lokarta.log 2>&1 & echo $!']);
-    log('server pid ' + started.stdout.trim() + ' ' + started.stderr.trim());
+    finishStep('kernel');
 
+    startStep('vm', 'Guest Linux is starting…');
+    const started = await vm.exec('sh', ['-c', 'cd /home/user/lokarta && nohup node engine/serve.js --config local.js > /tmp/lokarta.log 2>&1 & echo $!']);
+    note('server pid ' + started.stdout.trim());
+    finishStep('vm');
+
+    startStep('server', 'Starting Node and loading the world…');
+    const milestones = [
+        ['items.xml:', 72, 'Loading item definitions…'],
+        ['contenido:', 77, 'Loading scripts and content…'],
+        ['mapa: continente', 82, 'Building the world map…'],
+        ['spawns:', 87, 'Placing monsters and NPCs…'],
+        ['registrado:', 91, 'Registering actions and commands…'],
+        ['mundo en marcha', 94, 'World is running…']
+    ];
+    const reached = new Set();
     let ready = false;
     for (let i = 0; i < 240; i++) {
-        const up = await vm.exec('sh', ['-c', 'grep -q "escuchando en el puerto" /tmp/lokarta.log && echo up']);
-        if (up.stdout.trim() === 'up') { ready = true; break; }
-        await new Promise(r => setTimeout(r, 500));
-    }
-    if (ready) {
-        try {
-            const res = await vm.fetch('http://localhost:8000/jetyum/motor.json');
-            ready = res.ok;
-        } catch { ready = false; }
+        const out = await vm.exec('sh', ['-c', 'cat /tmp/lokarta.log 2>/dev/null']);
+        const text = out.stdout || '';
+        for (const [needle, pct, message] of milestones) {
+            if (!reached.has(needle) && text.includes(needle)) {
+                reached.add(needle);
+                detail(message);
+                setTarget(pct);
+            }
+        }
+        if (text.includes('escuchando en el puerto')) {
+            setTarget(96);
+            detail('Server is listening…');
+            ready = true;
+            break;
+        }
+        await new Promise(r => setTimeout(r, 400));
     }
     if (!ready) {
-        const logOut = await vm.exec('sh', ['-c', 'cat /tmp/lokarta.log 2>/dev/null | tail -30']);
-        status('Lokarta server did not start', true);
-        log(logOut.stdout);
+        const logOut = await vm.exec('sh', ['-c', 'cat /tmp/lokarta.log 2>/dev/null | tail -40']);
+        note(logOut.stdout);
+        failStep('server', 'The Lokarta server did not start.', logOut.stdout || bootLog.join('\n'));
         return;
     }
-    status('ready');
-    placeholder.hidden = true;
+    // Confirm the guest HTTP server answers before revealing the client.
+    try {
+        const res = await vm.fetch('http://localhost:8000/jetyum/motor.json');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+    } catch (e) {
+        failStep('server', 'The Lokarta server is not answering.', String(e?.stack || e));
+        return;
+    }
+    finishStep('server');
+
+    startStep('client', 'Loading the game client…');
     iframe.hidden = false;
     const url = `/vm/${vmId}/8000/jetyum/?party=1`;
+    const loaded = new Promise(resolve => {
+        iframe.addEventListener('load', resolve, { once: true });
+        setTimeout(resolve, 6000);
+    });
     iframe.src = url;
-    openTab.href = url;
-    openTab.classList.remove('disabled');
-    log('preview: ' + url);
+    await loaded;
+    finishStep('client');
+    detail('Ready');
+    target = 100;
+    shown = 100;
+    paintProgress();
+    await new Promise(r => setTimeout(r, 350));
+    loading.classList.add('done');
+    setTimeout(() => { loading.style.display = 'none'; }, 450);
     setInterval(() => { vm?.sync?.().catch(() => {}); }, 10000);
 }
 
 main().catch(err => {
     console.error(err);
-    status(String(err?.stack || err), true);
+    note(String(err?.stack || err));
+    failStep(activeStep, 'Unexpected error while starting.', String(err?.stack || err));
 });

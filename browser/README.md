@@ -19,8 +19,10 @@ npm run prepare-disk        # installs Node in the guest, copies the app, seeds 
 npm start                   # http://localhost:8090/
 ```
 
-Open <http://localhost:8090/>. First boot takes roughly 15–25 s while the
-kernel loads the sparse disk and the Node server starts inside the guest.
+Open <http://localhost:8090/>. The loading screen shows real progress while
+the kernel loads, the guest boots and the Node server starts (roughly
+15–25 s on first boot). There is no wrapper chrome once ready: the game
+fills the viewport with its own single-view party bar at the top.
 Browser saves live in the IndexedDB overlay `kwdisk:lokarta-saves-v1` over
 the read-only base disk, so characters and progress survive reloads. To reset
 the browser world, delete that IndexedDB database or clear site data.
