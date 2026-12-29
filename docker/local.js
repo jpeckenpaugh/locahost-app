@@ -12,6 +12,11 @@ module.exports = {
     viewHeight: 25,
     localWebPort: Number(process.env.WEB_PORT || 8000),
     databaseFile: 'saves/jetyum.db',
+    // Live SQLite runs on RAM (tmpfs) and writes a consistent snapshot to
+    // saves/jetyum.db once a minute (or DB_SNAPSHOT_MS; set DB_TMPFS=0 for disk).
+    databaseTmpfs: process.env.DB_TMPFS !== '0',
+    databaseTmpfsDir: process.env.DB_TMPFS_DIR || '/dev/shm/lokarta',
+    databaseSnapshotIntervalMs: Number(process.env.DB_SNAPSHOT_MS ?? 60000),
     enginePort: Number(process.env.GAME_PORT || config.enginePort),
     // These are evaluation knobs for the in-browser build: defer the per-session
     // automation checks and view rebuilds from every 50 ms tick to 2 Hz, while
