@@ -310,7 +310,9 @@ async function main() {
     ];
     const reached = new Set();
     let ready = false;
-    for (let i = 0; i < 240; i++) {
+    // Up to 4 minutes: on slow phones and under emulated AArch64 the world load
+    // (items, map, content) can easily take 60-120 s.
+    for (let i = 0; i < 600; i++) {
         const out = await vm.exec('sh', ['-c', 'cat /tmp/lokarta.log 2>/dev/null']);
         const text = out.stdout || '';
         for (const [needle, pct, message] of milestones) {
