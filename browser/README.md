@@ -62,5 +62,8 @@ The published files at the repository root are generated; edit
 
 ## Notes / limits
 
-- Runs the kernel inline (single CPU, main thread); no guest network.
+- Boots the SMP kernel in a Web Worker with 4 guest CPUs and shared memory
+  (the page is cross-origin isolated). Append `?cpus=N` or `?worker=0` to
+  compare configurations.
+- The guest has no network; guest HTTP and WebSockets are relayed by the page.
 - Each browser profile has its own local world (saves in IndexedDB).

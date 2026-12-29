@@ -255,8 +255,18 @@ async function main() {
     startStep('kernel', 'Loading Linux kernel and Lokarta image…');
     const { distro: distroName } = await fetch('/distros/manifest.json', { cache: 'no-store' }).then(r => r.json());
     const distroUrl = new URL('/distros/' + distroName, location.href).href;
+    // Run the SMP kernel in Web Workers on shared memory (the page is
+    // cross-origin isolated, so SharedArrayBuffer is available). Defaults to
+    // 4 guest CPUs on desktops; ?cpus=N and ?worker=0 override for testing.
+    const params = new URLSearchParams(location.search);
+    const requestedCpus = Number.parseInt(params.get('cpus') ?? '', 10);
+    const cpus = Number.isInteger(requestedCpus) && requestedCpus > 0 ? Math.min(16, requestedCpus) : 4;
+    const worker = params.get('worker') !== '0';
+    console.info(`[lokarta] VM: ${cpus} CPU${cpus === 1 ? '' : 's'}, worker=${worker}, crossOriginIsolated=${crossOriginIsolated}`);
+    note(`vm config: cpus=${cpus} worker=${worker} coi=${crossOriginIsolated}`);
     vm = await createKernel({
-        worker: false,
+        worker,
+        cpus,
         distro: distroUrl,
         disks: [{ kind: 'data', template: 'bundled', name: 'lokarta-data', version: 'v1' }],
         memoryMiB: 1536,
