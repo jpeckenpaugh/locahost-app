@@ -833,7 +833,9 @@ async function main() {
     finishStep('kernel');
 
     startStep('vm', 'Guest Linux is starting…');
-    const started = await vm.exec('sh', ['-c', 'cd /home/user/lokarta && nohup node engine/serve.js --config local.js > /tmp/lokarta.log 2>&1 & echo $!']);
+    // start.js runs the idempotent seed.js (Dev, Devi, Soro, etc.) before
+    // launching the server; the distro no longer bakes a saves/jetyum.db.
+    const started = await vm.exec('sh', ['-c', 'cd /home/user/lokarta && nohup node start.js > /tmp/lokarta.log 2>&1 & echo $!']);
     note('server pid ' + started.stdout.trim());
     finishStep('vm');
 
