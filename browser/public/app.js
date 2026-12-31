@@ -773,6 +773,12 @@ async function main() {
     const tailscaleSaved = readTailscaleSaved();
     const tailscaleSpec = {
         hostname: 'lokarta-browser',
+        // Let NetStack rewrite the guest's 10.0.2.15 source to the node's
+        // 100.x address. The SDK's guestAddress setup runs an exec() from
+        // attachTailscale() before the worker's guest boot/tty service is up,
+        // which races and times out when a saved Tailscale login is already
+        // authorized at reload time.
+        guestAddress: false,
         ...(tailscaleSaved.state ? { state: tailscaleSaved.state } : {}),
         ...(tailscaleSaved.exitNode ? { exitNode: tailscaleSaved.exitNode } : {})
     };
