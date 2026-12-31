@@ -32,6 +32,8 @@ COPY --from=jetyum config.js ./
 COPY local.js cast.js seed.js start.js ./
 RUN mkdir saves && chown node:node saves
 USER node
-RUN node seed.js
+# Validate the cast/seed at build time, then remove the generated database so a
+# new game/volume is initialized at runtime with its own worldInstanceId.
+RUN node seed.js && rm -f saves/jetyum.db saves/jetyum.db-wal saves/jetyum.db-shm
 EXPOSE 8000 8081
 CMD ["node","start.js"]

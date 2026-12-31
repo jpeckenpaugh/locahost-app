@@ -62,6 +62,70 @@
     #error-box pre { margin: 8px 0 0; white-space: pre-wrap; max-height: 180px; overflow: auto; color: #e3a0a0; font: 11px/1.45 ui-monospace, monospace; }
     #retry { margin-top: 12px; background: #1d2c3b; color: #e7edf3; border: 1px solid #33475b; border-radius: 6px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
         #retry:hover { background: #24374a; }
+
+    /* Network & AI panel: Tailscale exit node + OpenCode.ai device auth. */
+    #integration-toggle {
+        position: fixed; right: 16px; bottom: 16px; z-index: 30;
+        display: inline-flex; align-items: center; gap: 8px;
+        background: #0f1822ee; color: #dce9ee; border: 1px solid #2f4a5c;
+        border-radius: 999px; padding: 8px 14px; font: 600 12px/1 system-ui, sans-serif;
+        letter-spacing: .02em; cursor: pointer; box-shadow: 0 8px 24px #0008;
+        backdrop-filter: blur(6px);
+    }
+    #integration-toggle:hover { background: #182838; border-color: #47708a; }
+    #integration-dot { width: 8px; height: 8px; border-radius: 50%; background: #7f93a4; box-shadow: 0 0 0 3px #7f93a422; }
+    #integration-dot.ok { background: #6ee7a8; box-shadow: 0 0 0 3px #6ee7a833; }
+    #integration-dot.attention { background: #e8c15a; box-shadow: 0 0 0 3px #e8c15a33; }
+    #integration-dot.error { background: #ff8d8d; box-shadow: 0 0 0 3px #ff8d8d33; }
+
+    #integration-panel {
+        position: fixed; right: 16px; bottom: 60px; z-index: 40;
+        width: min(380px, calc(100vw - 32px)); max-height: calc(100vh - 84px); overflow: auto;
+        background: #0d1620f6; color: #e7edf3; border: 1px solid #2b4152; border-radius: 12px;
+        box-shadow: 0 22px 64px #000b; padding: 16px; backdrop-filter: blur(10px);
+    }
+    #integration-panel[hidden] { display: none; }
+    #integration-panel header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    #integration-panel header strong { display: block; font-size: 15px; letter-spacing: .01em; }
+    #integration-summary { display: block; color: #8fa8ba; font-size: 11px; margin-top: 2px; }
+    #integration-close { border: 0; background: transparent; color: #9fb6c8; font-size: 22px; line-height: 1; cursor: pointer; padding: 0 2px; }
+    #integration-close:hover { color: #fff; }
+    .int-card { border: 1px solid #223747; border-radius: 9px; padding: 12px; margin-bottom: 10px; background: #101d29; }
+    .int-card h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .12em; color: #e8c15a; }
+    .int-status { font-size: 12px; color: #d7e3ec; line-height: 1.45; }
+    .int-status.error { color: #ffadad; }
+    .int-note { font-size: 11px; color: #91a8b9; line-height: 1.45; margin: 8px 0 0; }
+    .int-field { display: grid; gap: 5px; font-size: 11px; color: #9fb6c8; margin-top: 10px; }
+    .int-field select, #opencode-device-link {
+        width: 100%; box-sizing: border-box; background: #0a131c; color: #e7edf3;
+        border: 1px solid #30495b; border-radius: 6px; padding: 7px 8px; font: 12px/1.3 system-ui, sans-serif;
+    }
+    #integration-panel a { color: #8ae6b8; text-decoration: none; }
+    #integration-panel a:hover { text-decoration: underline; }
+    #ts-login-wrap { margin-top: 10px; }
+    #ts-login-link, #integration-panel button.int-primary {
+        display: inline-flex; align-items: center; justify-content: center; width: 100%; box-sizing: border-box;
+        background: #1d4a3a; color: #dff7ec; border: 1px solid #3b8a6b; border-radius: 6px;
+        padding: 8px 10px; font: 600 12px/1.2 system-ui, sans-serif; cursor: pointer; margin-top: 10px;
+    }
+    #ts-login-link:hover { background: #25624c; text-decoration: none; }
+    #integration-panel button { font: 12px/1.2 system-ui, sans-serif; cursor: pointer; }
+    #integration-panel button:disabled { opacity: .55; cursor: default; }
+    #opencode-login, #opencode-signout, #opencode-cancel {
+        background: #172838; color: #e7edf3; border: 1px solid #35516a; border-radius: 6px;
+        padding: 7px 10px; margin-top: 10px;
+    }
+    #opencode-login:hover, #opencode-signout:hover, #opencode-cancel:hover { background: #223b50; }
+    #opencode-device { margin-top: 10px; }
+    #opencode-device p { margin: 0 0 6px; font-size: 11px; color: #9fb6c8; }
+    #opencode-code { margin: 8px 0; padding: 8px; border-radius: 6px; background: #0a131c; border: 1px dashed #3a556a;
+        text-align: center; font: 700 18px/1 ui-monospace, monospace; letter-spacing: .12em; color: #e8c15a; }
+    #opencode-device-link { display: inline-block; text-align: center; font-weight: 600; }
+    .int-footnote { margin: 4px 2px 0; font-size: 10.5px; line-height: 1.45; color: #7f97a9; }
+    @media (max-width: 520px) {
+        #integration-panel { right: 8px; left: 8px; width: auto; bottom: 54px; }
+        #integration-toggle { right: 8px; bottom: 8px; }
+    }
 </style>
 </head>
 <body>
@@ -71,7 +135,7 @@
     <div class="loader">
         <div class="wordmark">LOKARTA</div>
         <h1>Starting your local world</h1>
-        <p class="sub">A Linux VM and the Lokarta server are booting inside this browser tab. Nothing leaves your device.</p>
+        <p class="sub">A Linux VM and the Lokarta server are booting inside this browser tab. Add Tailscale + OpenCode.ai sign-in for live companion inference.</p>
         <div class="bar"><i id="bar-fill"></i></div>
         <div class="bar-meta">
             <span id="detail">Preparing…</span>
@@ -91,6 +155,46 @@
         </div>
     </div>
 </div>
+
+<button id="integration-toggle" type="button" aria-controls="integration-panel" aria-expanded="false">
+    <span id="integration-dot" aria-hidden="true"></span>Network &amp; AI
+</button>
+<aside id="integration-panel" aria-label="Network and AI" hidden>
+    <header>
+        <div>
+            <strong>Network &amp; AI</strong>
+            <span id="integration-summary">Tailscale + OpenCode.ai</span>
+        </div>
+        <button id="integration-close" type="button" aria-label="Close">×</button>
+    </header>
+    <div class="int-body">
+        <section class="int-card" id="ts-card">
+            <h2>Tailscale exit node</h2>
+            <div id="ts-status" class="int-status">Starting Tailscale…</div>
+            <div id="ts-login-wrap" hidden>
+                <a id="ts-login-link" href="#" target="_blank" rel="noopener noreferrer">Open Tailscale login</a>
+            </div>
+            <label class="int-field" id="ts-exit-wrap">Exit node
+                <select id="ts-exit-select" disabled><option value="">None</option></select>
+            </label>
+            <p id="ts-exit-status" class="int-note"></p>
+        </section>
+        <section class="int-card" id="opencode-card">
+            <h2>OpenCode.ai Auth</h2>
+            <div id="opencode-status" class="int-status">Not signed in. Log in to Tailscale and choose a usable exit node first, then sign in with OpenCode.ai.</div>
+            <button id="opencode-login" type="button">Sign in with OpenCode.ai</button>
+            <div id="opencode-device" hidden>
+                <p>Open the OpenCode.ai login link and confirm the code:</p>
+                <div id="opencode-code"></div>
+                <a id="opencode-device-link" href="#" target="_blank" rel="noopener noreferrer">Open OpenCode.ai login</a>
+                <p id="opencode-device-status" class="int-note">Waiting for authorization…</p>
+                <button id="opencode-cancel" type="button">Cancel</button>
+            </div>
+            <button id="opencode-signout" type="button" hidden>Sign out</button>
+        </section>
+        <p class="int-footnote">Live companion inference runs in the guest Linux VM and reaches OpenCode.ai through the selected Tailscale exit node. Credentials stay in this browser profile and guest memory; they are never bundled in public files or logged.</p>
+    </div>
+</aside>
 <script type="module" src="./app.js"></script>
 </body>
 </html>

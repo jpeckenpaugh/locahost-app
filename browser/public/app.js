@@ -239,6 +239,512 @@ async function registerRelay() {
 let vm = null;
 const vmId = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join('');
 
+// ---- Tailscale exit node + OpenCode.ai Auth panel ---------------------------
+// Tailscale node keys live only in localStorage (kw.tailscale), as the SDK
+// recommends; OpenCode.ai OAuth tokens live in kw.opencode (this browser
+// profile only) and are sent to the guest bridge per request. Nothing here is
+// bundled into the static site or written to logs.
+const TS_STORAGE_KEY = 'kw.tailscale';
+const OPENCODE_STORAGE_KEY = 'kw.opencode';
+
+const integrationToggle = document.getElementById('integration-toggle');
+const integrationDot = document.getElementById('integration-dot');
+const integrationPanel = document.getElementById('integration-panel');
+const integrationSummary = document.getElementById('integration-summary');
+const integrationClose = document.getElementById('integration-close');
+const tsStatusEl = document.getElementById('ts-status');
+const tsLoginWrap = document.getElementById('ts-login-wrap');
+const tsLoginLink = document.getElementById('ts-login-link');
+const tsExitSelect = document.getElementById('ts-exit-select');
+const tsExitStatus = document.getElementById('ts-exit-status');
+const opencodeStatusEl = document.getElementById('opencode-status');
+const opencodeLoginBtn = document.getElementById('opencode-login');
+const opencodeSignoutBtn = document.getElementById('opencode-signout');
+const opencodeDeviceBox = document.getElementById('opencode-device');
+const opencodeDeviceLink = document.getElementById('opencode-device-link');
+const opencodeCodeEl = document.getElementById('opencode-code');
+const opencodeDeviceStatus = document.getElementById('opencode-device-status');
+const opencodeCancelBtn = document.getElementById('opencode-cancel');
+
+const integration = {
+    ready: false,
+    tailscale: { status: null, authURL: '', error: '' },
+    opencode: { credential: readOpenCodeCredential(), device: null, error: '', busy: false, pollToken: 0, lastCheckedAt: 0 },
+    exitSelectKey: ''
+};
+
+function safeHttpUrl(value) {
+    try {
+        const url = new URL(String(value));
+        return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : '';
+    } catch {
+        return '';
+    }
+}
+
+function readTailscaleSaved() {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(TS_STORAGE_KEY) || '{}');
+        if (!parsed || typeof parsed !== 'object') return { state: null, exitNode: '' };
+        return {
+            state: parsed.state && typeof parsed.state === 'object' ? parsed.state : null,
+            exitNode: typeof parsed.exitNode === 'string' ? parsed.exitNode : ''
+        };
+    } catch {
+        return { state: null, exitNode: '' };
+    }
+}
+
+function writeTailscaleSaved(saved) {
+    try {
+        const out = {};
+        if (saved && saved.state) out.state = saved.state;
+        if (saved && saved.exitNode) out.exitNode = saved.exitNode;
+        if (Object.keys(out).length) localStorage.setItem(TS_STORAGE_KEY, JSON.stringify(out));
+        else localStorage.removeItem(TS_STORAGE_KEY);
+    } catch {
+        // Storage can be disabled; the node still runs for this tab.
+    }
+}
+
+function readOpenCodeCredential() {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(OPENCODE_STORAGE_KEY) || 'null');
+        if (!parsed || typeof parsed !== 'object' || typeof parsed.access !== 'string' || !parsed.access) return null;
+        return parsed;
+    } catch {
+        return null;
+    }
+}
+
+function writeOpenCodeCredential(credential) {
+    try {
+        if (credential && typeof credential === 'object' && typeof credential.access === 'string' && credential.access) {
+            localStorage.setItem(OPENCODE_STORAGE_KEY, JSON.stringify(credential));
+        } else {
+            localStorage.removeItem(OPENCODE_STORAGE_KEY);
+        }
+    } catch {
+        // Best effort persistence.
+    }
+}
+
+function exitNodeValue(node) {
+    if (!node) return '';
+    return String(node.name || node.hostname || node.address || node.id || '').trim();
+}
+
+function exitNodeLabel(node) {
+    if (!node) return '';
+    const name = node.name || node.hostname || node.address || `node ${node.id}`;
+    const address = node.address && node.address !== name ? ` (${node.address})` : '';
+    const offline = node.online === false ? ' — offline' : '';
+    return name + address + offline;
+}
+
+async function guestRequest(path, body = {}) {
+    if (!vm) throw new Error('The local VM is still starting.');
+    const response = await vm.fetch('http://localhost:8000' + path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body)
+    });
+    let text = '';
+    let payload = null;
+    try {
+        text = await response.text();
+        payload = text ? JSON.parse(text) : null;
+    } catch {
+        payload = null;
+    }
+    if (!response.ok) {
+        const message = payload && (payload.error || payload.error_description)
+            ? String(payload.error || payload.error_description)
+            : `HTTP ${response.status}`;
+        const error = new Error(message);
+        error.status = response.status;
+        error.payload = payload;
+        throw error;
+    }
+    return payload || {};
+}
+
+function maybeAutoSelectExitNode() {
+    const status = integration.tailscale.status;
+    if (!status || status.state !== 'running') return;
+    const saved = readTailscaleSaved();
+    if (saved.exitNode) return;
+    const nodes = Array.isArray(status.exitNodes) ? status.exitNodes : [];
+    const online = nodes.filter((node) => node && node.online !== false);
+    if (online.length !== 1) return;
+    const choice = exitNodeValue(online[0]);
+    if (!choice) return;
+    saved.exitNode = choice;
+    writeTailscaleSaved(saved);
+    if (vm && vm.tailscale && typeof vm.tailscale.setExitNode === 'function') {
+        vm.tailscale.setExitNode(choice);
+        try { integration.tailscale.status = vm.tailscale.status(); } catch {}
+    }
+}
+
+function handleTailscaleEvent(event) {
+    if (!event || typeof event.type !== 'string') return;
+    if (event.type === 'state') {
+        const saved = readTailscaleSaved();
+        saved.state = event.state;
+        writeTailscaleSaved(saved);
+        renderIntegration();
+        return;
+    }
+    if (event.type === 'authurl') {
+        const url = safeHttpUrl(event.url);
+        if (url) {
+            integration.tailscale.authURL = url;
+            openIntegrationPanel();
+        }
+        renderIntegration();
+        return;
+    }
+    if (event.type === 'status') {
+        integration.tailscale.status = event.status || null;
+        integration.tailscale.error = event.status && event.status.error ? String(event.status.error) : '';
+        if (event.status && event.status.state === 'running') {
+            integration.tailscale.authURL = '';
+        } else if (event.status && event.status.authURL) {
+            integration.tailscale.authURL = safeHttpUrl(event.status.authURL) || integration.tailscale.authURL;
+        }
+        maybeAutoSelectExitNode();
+        renderIntegration();
+    }
+}
+
+function setupComplete() {
+    const status = integration.tailscale.status;
+    return !!(
+        status &&
+        status.state === 'running' &&
+        status.exitNode &&
+        status.exitNode.usable &&
+        integration.opencode.credential
+    );
+}
+
+function tailscaleTone() {
+    const status = integration.tailscale.status;
+    if (!status) return 'attention';
+    if (integration.tailscale.error || status.state === 'stopped' || status.state === 'logged-out') return 'error';
+    if (status.state !== 'running') return 'attention';
+    if (!status.exitNode || !status.exitNode.usable) return 'attention';
+    return 'ok';
+}
+
+function renderIntegration() {
+    if (!integrationToggle) return;
+    const status = integration.tailscale.status;
+    const tsTone = tailscaleTone();
+    const credential = integration.opencode.credential;
+    const opencodeTone = integration.opencode.error ? 'error' : (credential ? 'ok' : 'attention');
+    const overall = tsTone === 'error' || opencodeTone === 'error'
+        ? 'error'
+        : (tsTone === 'ok' && opencodeTone === 'ok' ? 'ok' : 'attention');
+    integrationDot.className = overall;
+    const tsWord = !status ? 'starting' : {
+        running: status.exitNode && status.exitNode.usable ? 'exit node ready' : 'connected',
+        'needs-login': 'login needed',
+        'needs-machine-auth': 'approval pending',
+        connecting: 'connecting',
+        starting: 'starting',
+        idle: 'starting',
+        stopped: 'stopped',
+        'logged-out': 'logged out'
+    }[status.state] || status.state;
+    const openWord = credential ? 'signed in' : (integration.opencode.device ? 'waiting for login' : 'not signed in');
+    integrationSummary.textContent = `Tailscale ${tsWord} · OpenCode.ai ${openWord}`;
+
+    // Tailscale card
+    let tsText = 'Starting Tailscale…';
+    if (status) {
+        if (status.state === 'running') {
+            tsText = `Connected${status.name ? ` as ${status.name}` : ''}${status.addresses && status.addresses[0] ? ` (${status.addresses[0]})` : ''}.`;
+        } else if (status.state === 'needs-login') {
+            tsText = 'Login required to add this browser to your tailnet.';
+        } else if (status.state === 'needs-machine-auth') {
+            tsText = 'Logged in; waiting for a Tailscale admin to approve this device.';
+        } else if (status.state === 'connecting' || status.state === 'starting' || status.state === 'idle') {
+            tsText = `Connecting to Tailscale${status.error ? ` (${status.error})` : '…'}`;
+        } else if (status.state === 'stopped' || status.state === 'logged-out') {
+            tsText = `Tailscale ${status.state}${status.error ? `: ${status.error}` : '.'}`;
+        } else {
+            tsText = `Tailscale ${status.state}${status.error ? `: ${status.error}` : '.'}`;
+        }
+    } else if (integration.tailscale.error) {
+        tsText = integration.tailscale.error;
+    }
+    tsStatusEl.textContent = tsText;
+    tsStatusEl.classList.toggle('error', tsTone === 'error');
+    const authUrl = safeHttpUrl(integration.tailscale.authURL);
+    tsLoginWrap.hidden = !authUrl;
+    if (authUrl) tsLoginLink.href = authUrl;
+
+    const saved = readTailscaleSaved();
+    const nodes = Array.isArray(status && status.exitNodes) ? status.exitNodes : [];
+    const current = saved.exitNode || (status && status.exitNode && status.exitNode.selected) || '';
+    const selectDisabled = !integration.ready || !status || status.state !== 'running' || (!nodes.length && !current);
+    const key = JSON.stringify([
+        nodes.map((node) => [exitNodeValue(node), exitNodeLabel(node)]),
+        current,
+        selectDisabled
+    ]);
+    if (key !== integration.exitSelectKey) {
+        integration.exitSelectKey = key;
+        tsExitSelect.textContent = '';
+        const none = document.createElement('option');
+        none.value = '';
+        none.textContent = nodes.length ? 'Select an exit node…' : 'No exit nodes advertised';
+        tsExitSelect.append(none);
+        for (const node of nodes) {
+            const option = document.createElement('option');
+            option.value = exitNodeValue(node);
+            option.textContent = exitNodeLabel(node);
+            tsExitSelect.append(option);
+        }
+        if (current && !nodes.some((node) => exitNodeValue(node) === current)) {
+            const option = document.createElement('option');
+            option.value = current;
+            option.textContent = `${current} — not currently listed`;
+            tsExitSelect.append(option);
+        }
+        tsExitSelect.value = current;
+        tsExitSelect.disabled = selectDisabled;
+    } else {
+        tsExitSelect.disabled = selectDisabled;
+    }
+
+    if (!status) {
+        tsExitStatus.textContent = '';
+    } else if (status.state !== 'running') {
+        tsExitStatus.textContent = saved.exitNode
+            ? `Saved exit node: ${saved.exitNode}. It applies when Tailscale connects.`
+            : '';
+    } else if (status.exitNode && status.exitNode.usable) {
+        const chosen = status.exitNode.peer
+            ? (status.exitNode.peer.name || status.exitNode.peer.address || status.exitNode.selected)
+            : status.exitNode.selected;
+        tsExitStatus.textContent = `Exit node ${chosen} is in use — guest internet and OpenCode.ai go through it.`;
+    } else if (status.exitNode) {
+        const reason = status.exitNode.reason ? ` (${status.exitNode.reason})` : '';
+        tsExitStatus.textContent = `Exit node ${status.exitNode.selected} is not usable${reason}. Guest internet is blocked until it is available.`;
+    } else if (!nodes.length) {
+        tsExitStatus.textContent = 'No exit nodes are advertised by your tailnet. Approve an exit node in Tailscale, then choose it here.';
+    } else {
+        tsExitStatus.textContent = 'Choose an exit node so guest internet and OpenCode.ai leave through your tailnet.';
+    }
+
+    // OpenCode.ai card
+    const device = integration.opencode.device;
+    const tsNetworkReady = !!(status && status.state === 'running' && status.exitNode && status.exitNode.usable);
+    let openText = tsNetworkReady
+        ? 'Not signed in. Sign in with your OpenCode.ai account to use live companion models.'
+        : 'Not signed in. Log in to Tailscale and choose a usable exit node first, then sign in with OpenCode.ai.';
+    if (device) {
+        openText = 'Waiting for OpenCode.ai authorization…';
+    } else if (credential) {
+        const metadata = credential.metadata && typeof credential.metadata === 'object' ? credential.metadata : {};
+        const who = metadata.email || metadata.name || '';
+        const org = metadata.orgName || metadata.orgID || '';
+        openText = `Signed in${who ? ` as ${who}` : ''}${org ? ` · ${org}` : ''}.`;
+        const expires = Number(credential.expires);
+        if (Number.isFinite(expires) && expires > 0) {
+            const date = new Date(expires);
+            if (!Number.isNaN(date.getTime())) openText += ` Session expires ${date.toLocaleString()}.`;
+        }
+    }
+    if (credential && !tsNetworkReady && !device) {
+        openText += ' Live inference needs a usable Tailscale exit node.';
+    }
+    if (integration.opencode.error) openText = `${openText} ${integration.opencode.error}`;
+    opencodeStatusEl.textContent = openText;
+    opencodeStatusEl.classList.toggle('error', !!integration.opencode.error);
+
+    opencodeLoginBtn.hidden = !!device || !!credential;
+    opencodeLoginBtn.disabled = !integration.ready || integration.opencode.busy;
+    opencodeLoginBtn.textContent = integration.opencode.busy ? 'Starting sign-in…' : 'Sign in with OpenCode.ai';
+    opencodeSignoutBtn.hidden = !credential || !!device;
+    opencodeDeviceBox.hidden = !device;
+    if (device) {
+        opencodeDeviceLink.href = device.url;
+        opencodeCodeEl.textContent = device.user_code || '';
+        opencodeDeviceStatus.textContent = integration.opencode.error || 'Waiting for authorization…';
+        opencodeDeviceStatus.classList.toggle('error', !!integration.opencode.error);
+    }
+}
+
+function openIntegrationPanel() {
+    if (!integrationPanel) return;
+    integrationPanel.hidden = false;
+    integrationToggle.setAttribute('aria-expanded', 'true');
+    renderIntegration();
+    void refreshOpenCodeStatus();
+}
+
+function closeIntegrationPanel() {
+    if (!integrationPanel) return;
+    integrationPanel.hidden = true;
+    integrationToggle.setAttribute('aria-expanded', 'false');
+}
+
+async function refreshOpenCodeStatus() {
+    const credential = integration.opencode.credential;
+    if (!credential || !integration.ready || integration.opencode.device || integration.opencode.busy) return;
+    if (Date.now() - integration.opencode.lastCheckedAt < 15000) return;
+    integration.opencode.lastCheckedAt = Date.now();
+    try {
+        const result = await guestRequest('/jetyum/companion/opencode/status', { credential });
+        if (result.authenticated === true) {
+            if (result.credential && typeof result.credential === 'object') {
+                integration.opencode.credential = result.credential;
+                writeOpenCodeCredential(result.credential);
+            }
+            integration.opencode.error = '';
+        } else if (result.authenticated === false) {
+            integration.opencode.credential = null;
+            writeOpenCodeCredential(null);
+            integration.opencode.error = result.error || 'OpenCode.ai session expired. Sign in again.';
+        }
+    } catch (error) {
+        // Network/Tailscale not ready yet: keep the saved credential and let
+        // the user retry; do not sign them out on a transient error.
+    }
+    renderIntegration();
+}
+
+function cancelOpenCodeDeviceLogin() {
+    integration.opencode.pollToken++;
+    integration.opencode.device = null;
+    integration.opencode.busy = false;
+    integration.opencode.error = '';
+    renderIntegration();
+}
+
+async function startOpenCodeDeviceLogin() {
+    if (!integration.ready || integration.opencode.busy) return;
+    integration.opencode.error = '';
+    integration.opencode.busy = true;
+    renderIntegration();
+    try {
+        const started = await guestRequest('/jetyum/companion/opencode/device/start', {});
+        const url = safeHttpUrl(started.verification_uri_complete || started.verification_uri);
+        if (!url) throw new Error('OpenCode.ai returned no verification URL.');
+        const token = integration.opencode.pollToken + 1;
+        integration.opencode.pollToken = token;
+        integration.opencode.device = {
+            device_code: String(started.device_code || ''),
+            user_code: String(started.user_code || ''),
+            url,
+            interval: Math.max(1, Number(started.interval) || 5) * 1000,
+            expiresAt: Date.now() + Math.max(60, Number(started.expires_in) || 600) * 1000,
+            server: started.server
+        };
+        integration.opencode.busy = false;
+        integration.opencode.error = '';
+        renderIntegration();
+        try { window.open(url, '_blank', 'noopener,noreferrer'); } catch {}
+        void pollOpenCodeDeviceLogin(token);
+    } catch (error) {
+        integration.opencode.busy = false;
+        integration.opencode.error = error && error.message ? error.message : String(error);
+        renderIntegration();
+    }
+}
+
+async function pollOpenCodeDeviceLogin(token) {
+    const device = integration.opencode.device;
+    if (!device) return;
+    let intervalMs = device.interval;
+    while (integration.opencode.pollToken === token && integration.opencode.device === device) {
+        if (Date.now() >= device.expiresAt) {
+            integration.opencode.device = null;
+            integration.opencode.error = 'OpenCode.ai login code expired. Start again.';
+            renderIntegration();
+            return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, intervalMs));
+        if (integration.opencode.pollToken !== token || integration.opencode.device !== device) return;
+        let result;
+        try {
+            result = await guestRequest('/jetyum/companion/opencode/device/poll', {
+                device_code: device.device_code,
+                server: device.server
+            });
+        } catch (error) {
+            const payload = error && error.payload ? error.payload : null;
+            if ((payload && payload.status === 'expired') || (error && error.status === 400)) {
+                integration.opencode.device = null;
+                integration.opencode.error = error.message || 'OpenCode.ai login failed.';
+                renderIntegration();
+                return;
+            }
+            integration.opencode.error = error && error.message ? error.message : String(error);
+            renderIntegration();
+            intervalMs = Math.min(intervalMs + 3000, 15000);
+            continue;
+        }
+        if (result.status === 'complete' && result.credential && typeof result.credential === 'object') {
+            integration.opencode.credential = result.credential;
+            writeOpenCodeCredential(result.credential);
+            integration.opencode.device = null;
+            integration.opencode.error = '';
+            integration.opencode.pollToken++;
+            integration.opencode.lastCheckedAt = Date.now();
+            renderIntegration();
+            return;
+        }
+        if (result.status === 'pending') {
+            integration.opencode.error = '';
+            renderIntegration();
+            continue;
+        }
+        if (result.status === 'slow_down') {
+            intervalMs += 5000;
+            continue;
+        }
+        integration.opencode.device = null;
+        integration.opencode.error = result.error_description || result.error || 'OpenCode.ai login failed.';
+        renderIntegration();
+        return;
+    }
+}
+
+if (integrationToggle) {
+    integrationToggle.addEventListener('click', () => {
+        if (integrationPanel.hidden) openIntegrationPanel();
+        else closeIntegrationPanel();
+    });
+    integrationClose.addEventListener('click', closeIntegrationPanel);
+    tsExitSelect.addEventListener('change', () => {
+        const choice = tsExitSelect.value.trim();
+        const saved = readTailscaleSaved();
+        saved.exitNode = choice;
+        writeTailscaleSaved(saved);
+        if (vm && vm.tailscale && typeof vm.tailscale.setExitNode === 'function') {
+            vm.tailscale.setExitNode(choice || null);
+            try { integration.tailscale.status = vm.tailscale.status(); } catch {}
+        }
+        integration.exitSelectKey = '';
+        renderIntegration();
+    });
+    opencodeLoginBtn.addEventListener('click', () => { void startOpenCodeDeviceLogin(); });
+    opencodeCancelBtn.addEventListener('click', cancelOpenCodeDeviceLogin);
+    opencodeSignoutBtn.addEventListener('click', () => {
+        cancelOpenCodeDeviceLogin();
+        integration.opencode.credential = null;
+        writeOpenCodeCredential(null);
+        integration.opencode.lastCheckedAt = 0;
+        renderIntegration();
+    });
+    renderIntegration();
+}
+
 async function main() {
     startStep('support', 'Checking WebAssembly and JSPI support…');
     const support = await checkSupport();
@@ -264,12 +770,29 @@ async function main() {
     const worker = params.get('worker') !== '0';
     console.info(`[lokarta] VM: ${cpus} CPU${cpus === 1 ? '' : 's'}, worker=${worker}, crossOriginIsolated=${crossOriginIsolated}`);
     note(`vm config: cpus=${cpus} worker=${worker} coi=${crossOriginIsolated}`);
+    const tailscaleSaved = readTailscaleSaved();
+    const tailscaleSpec = {
+        hostname: 'lokarta-browser',
+        ...(tailscaleSaved.state ? { state: tailscaleSaved.state } : {}),
+        ...(tailscaleSaved.exitNode ? { exitNode: tailscaleSaved.exitNode } : {})
+    };
+    const wispServers = params.get('wisp') || 'wss://wisp.unkernel.dev:6680/';
+    const netSpec = {
+        kind: 'net',
+        // Guest internet uses the Tailscale exit node when one is selected;
+        // the Wisp backend is only a fallback path for non-exit traffic.
+        backend: { kind: 'wisp', servers: wispServers.split(',').map((s) => s.trim()).filter(Boolean) },
+        tailscale: tailscaleSpec
+    };
+    note(`net config: tailscale=on exitNode=${tailscaleSaved.exitNode || 'none'} wisp=${wispServers}`);
     vm = await createKernel({
         worker,
         cpus,
         distro: distroUrl,
         disks: [{ kind: 'data', template: 'bundled', name: 'lokarta-data', version: 'v1' }],
         memoryMiB: 1536,
+        net: netSpec,
+        onTailscale: handleTailscaleEvent,
         onProgress: (p) => {
             if (p.stage === 'download') {
                 const mb = (p.loaded / 1048576).toFixed(1);
@@ -292,6 +815,15 @@ async function main() {
         }
     });
     window.__lokarta = { vm, vmId };
+    if (vm.tailscale) {
+        const savedExit = readTailscaleSaved().exitNode;
+        if (savedExit) vm.tailscale.setExitNode(savedExit);
+        try { integration.tailscale.status = vm.tailscale.status(); } catch {}
+        integration.tailscale.error = integration.tailscale.status && integration.tailscale.status.error
+            ? String(integration.tailscale.status.error)
+            : '';
+        renderIntegration();
+    }
     finishStep('kernel');
 
     startStep('vm', 'Guest Linux is starting…');
@@ -344,6 +876,8 @@ async function main() {
         failStep('server', 'The Lokarta server is not answering.', String(e?.stack || e));
         return;
     }
+    integration.ready = true;
+    renderIntegration();
     finishStep('server');
 
     startStep('client', 'Loading the game client…');
@@ -363,6 +897,8 @@ async function main() {
     await new Promise(r => setTimeout(r, 350));
     loading.classList.add('done');
     setTimeout(() => { loading.style.display = 'none'; }, 450);
+    // Surface the Tailscale/OpenCode.ai workflow on first load until it is set up.
+    if (!setupComplete()) openIntegrationPanel();
     setInterval(() => { vm?.sync?.().catch(() => {}); }, 10000);
 }
 

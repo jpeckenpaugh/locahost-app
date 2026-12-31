@@ -17,6 +17,7 @@ rm -rf "$root/vendor/unkernel"
 mkdir -p "$root/vendor/unkernel/_chunks"
 cp "$here/node_modules/unkernel/dist/web.mjs" "$root/vendor/unkernel/web.mjs"
 cp "$here/node_modules/unkernel/dist/_chunks/core.mjs" "$root/vendor/unkernel/_chunks/core.mjs"
+cp "$here/node_modules/unkernel/dist/_chunks/client.mjs" "$root/vendor/unkernel/_chunks/client.mjs"
 cp "$here/node_modules/unkernel/dist/unkernel.wasm" "$root/vendor/unkernel/unkernel.wasm"
 cp "$here/node_modules/unkernel/LICENSE" "$here/node_modules/unkernel/LICENSE-MIT" "$here/node_modules/unkernel/THIRD-PARTY.md" "$root/vendor/unkernel/"
 

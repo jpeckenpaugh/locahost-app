@@ -6,13 +6,15 @@
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 unkernel="${UNKERNEL_DIR:-$HOME/git/exp2/unkernel-main}"
-[ -d "$unkernel/guest/distro/alpine/rootfs" ] || { echo "missing unkernel checkout: $unkernel" >&2; exit 1; }
 [ -d "$here/app" ] || { echo "missing browser/app; run npm run refresh-app" >&2; exit 1; }
 mkdir -p "$here/distros"
 rm -f "$here/distros/lokarta.erofs.tmp"
-docker run --rm --platform linux/arm64 \
-  -v "$here:/work" -v "$unkernel/guest/distro/alpine/rootfs:/unkernel-rootfs:ro" \
-  -w /work alpine:3.24 sh -c '
+
+if [ -d "$unkernel/guest/distro/alpine/rootfs" ]; then
+  # Full rebuild from Alpine + the unkernel overlay.
+  docker run --rm --platform linux/arm64 \
+    -v "$here:/work" -v "$unkernel/guest/distro/alpine/rootfs:/unkernel-rootfs:ro" \
+    -w /work alpine:3.24 sh -c '
 set -e
 apk add --no-cache curl tar ca-certificates erofs-utils >/dev/null
 curl -fsSL -o /tmp/alpine.tar.gz https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/alpine-minirootfs-3.24.4-aarch64.tar.gz
@@ -37,6 +39,29 @@ rm -f /rootfs/etc/resolv.conf
 rm -rf /rootfs/var/cache/apk/* /rootfs/tmp/*
 mkfs.erofs -L kwroot -zlz4hc,level=12 -C131072 /work/distros/lokarta.erofs.tmp /rootfs >/dev/null
 '
+else
+  # No unkernel checkout available: preserve the booted rootfs from the
+  # previous content-addressed image and swap in the refreshed app bundle.
+  base="$(ls "$here"/distros/lokarta-*.erofs.zip 2>/dev/null | head -n 1 || true)"
+  [ -n "$base" ] || { echo "missing unkernel checkout ($unkernel) and no existing distro image to update" >&2; exit 1; }
+  base_name="$(basename "$base")"
+  echo "unkernel checkout missing; updating app inside existing image $base_name" >&2
+  docker run --rm --platform linux/arm64 \
+    -v "$here:/work" -w /work alpine:3.24 sh -c '
+set -e
+apk add --no-cache erofs-utils >/dev/null
+rm -rf /rootfs && mkdir -p /rootfs
+fsck.erofs --extract=/rootfs "/work/distros/$1" >/dev/null 2>&1
+rm -rf /rootfs/home/user/lokarta
+mkdir -p /rootfs/home/user/lokarta
+cp -a /work/app/. /rootfs/home/user/lokarta/
+chown -R 1000:1000 /rootfs/home/user/lokarta
+chmod 700 /rootfs/home/user
+rm -rf /rootfs/var/cache/apk/* /rootfs/tmp/*
+mkfs.erofs -L kwroot -zlz4hc,level=12 -C131072 /work/distros/lokarta.erofs.tmp /rootfs >/dev/null
+' sh "$base_name"
+fi
+
 hash=$(shasum -a 256 "$here/distros/lokarta.erofs.tmp" | cut -c1-16)
 rm -f "$here"/distros/lokarta-*.erofs.zip
 mv "$here/distros/lokarta.erofs.tmp" "$here/distros/lokarta-$hash.erofs.zip"

@@ -33,10 +33,21 @@ Re-run `refresh-app` and `build:image` after changing game code or the cast
 
 - The distro image is Alpine 3.24 + Node 24 (`node:sqlite`) + the Lokarta
   app, built by `build-image.sh` into a compressed read-only EROFS image.
-- `public/index.html` + `public/app.js` boot unkernel with that distro and
-  an empty persistent data disk created in the browser from the bundled
-  template.
+- `public/index.html` + `public/app.js` boot unkernel with that distro, a
+  `net` spec carrying a Tailscale node and a persistent data disk created in
+  the browser from the bundled template. Tailscale runs on the page thread;
+  its events drive the **Network & AI** panel and node keys are kept in
+  `localStorage` (`kw.tailscale`). Selecting an approved exit node routes the
+  guest's internet and DNS through the tailnet; while the chosen node is
+  unusable that traffic is refused rather than sent elsewhere.
 - The page starts `node engine/serve.js --config local.js` in the guest.
+- OpenCode.ai Auth uses the device-code flow: the guest server endpoints under
+  `/jetyum/companion/opencode/` call `opencode.ai/console/auth/device/*` and the
+  inference endpoint through the guest network (and therefore through the
+  Tailscale exit node in the hosted build). The OAuth credential stays in this
+  browser profile's `localStorage` (`kw.opencode`) and is sent per request to
+  the guest bridge; it is never baked into the image, site or logs. The local
+  Docker demo can still use `tools/companion-proxy.py` on loopback instead.
 - `public/vm-sw.js` (service worker, scope `/vm/`) relays guest HTTP through
   `vm.fetch()`; `public/vm-ws.js` tunnels the game's `ws://localhost:8081`
   through `vm.connect()` and `websocketOver()` (`relay/` bundled to
@@ -65,5 +76,9 @@ The published files at the repository root are generated; edit
 - Boots the SMP kernel in a Web Worker with 4 guest CPUs and shared memory
   (the page is cross-origin isolated). Append `?cpus=N` or `?worker=0` to
   compare configurations.
-- The guest has no network; guest HTTP and WebSockets are relayed by the page.
-- Each browser profile has its own local world (saves in IndexedDB).
+- Guest HTTP and WebSockets between the page and the guest are relayed by the
+  page. Guest internet (for OpenCode.ai inference) uses the Tailscale exit
+  node selected in the **Network & AI** panel; a Wisp backend is only kept as
+  a fallback path (override with `?wisp=`).
+- Each browser profile has its own local world (saves in IndexedDB), Tailscale
+  node state (`kw.tailscale`) and OpenCode.ai credential (`kw.opencode`).

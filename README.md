@@ -17,7 +17,17 @@ server start.
 - Character saves persist in the browser's IndexedDB data disk
   (`kwdisk:lokarta-data-v1`); clear site data to reset the local world.
 - The single-view party bar (Add player, perspective switching, leader
-  promotion, Regroup) works here too.
+  promotion, Regroup) works here too, including the AI companion layer.
+- **Tailscale + OpenCode.ai workflow:** open the **Network & AI** panel
+  (it opens on first load). Log in to Tailscale, choose an approved exit node
+  from your tailnet, then use **Sign in with OpenCode.ai** (device code flow).
+  The guest Linux VM reaches `opencode.ai` through the selected Tailscale exit
+  node; live companion prompts are sent to the guest bridge
+  `/jetyum/companion/opencode/generate`. Tailscale node keys and OpenCode OAuth
+  tokens stay in this browser profile's `localStorage` only (`kw.tailscale`,
+  `kw.opencode`) and are never bundled into the site or logged. Without a
+  usable exit node, guest internet is blocked (fail closed); the offline Mock
+  companion still works.
 - Source, build steps and local testing (`http://localhost:8090/`) are in
   [`browser/README.md`](browser/README.md).
 - GitHub Pages serves the generated static files from the repository root
